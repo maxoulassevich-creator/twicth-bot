@@ -1,4 +1,5 @@
 import { Gauge } from './gauge.js';
+import { playPreset } from './sounds.js';
 
 const stage = document.getElementById('stage');
 const gauge = new Gauge(document.getElementById('gauge'));
@@ -21,6 +22,12 @@ let shakeOnMax = true;
 let particlesOnMax = true;
 let flyingEmojis = ['😂', '💀', '🗿', '🤡', '🔥', '😭', '📉', '🚩'];
 
+// звук на «КРИНЖ»
+let sound = { enabled: true, preset: 'airhorn', custom: '', volume: 0.7, repeatMode: 'once', everySec: 4 };
+let customAudio = null;
+let inCringe = false; // стрелка в секторе «КРИНЖ» (с гистерезисом)
+let lastSoundAt = 0;
+
 // --- WebSocket с автопереподключением ---
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -39,6 +46,23 @@ function connect() {
       particlesOnMax = m.particlesOnMax !== false;
       if (Array.isArray(m.flyingEmojis) && m.flyingEmojis.length) flyingEmojis = m.flyingEmojis;
       stage.style.setProperty('--fs', typeof m.fontScale === 'number' ? m.fontScale : 1);
+
+      sound = {
+        enabled: m.soundEnabled !== false,
+        preset: m.soundPreset || 'airhorn',
+        custom: m.customSound || '',
+        volume: typeof m.soundVolume === 'number' ? m.soundVolume : 0.7,
+        repeatMode: m.soundRepeatMode === 'repeat' ? 'repeat' : 'once',
+        everySec: typeof m.soundRepeatEverySec === 'number' ? m.soundRepeatEverySec : 4,
+      };
+      if (sound.preset === 'custom' && sound.custom) {
+        if (!customAudio || customAudio._src !== sound.custom) {
+          customAudio = new Audio(sound.custom);
+          customAudio._src = sound.custom;
+        }
+      } else {
+        customAudio = null;
+      }
       gauge.build(m);
       built = true;
     } else if (m.type === 'state') {
@@ -72,6 +96,38 @@ function levelOf(c) {
   return Math.min(n - 1, Math.floor((c / 100) * n));
 }
 
+function playCringeSound() {
+  if (!sound.enabled) return;
+  try {
+    if (sound.preset === 'custom' && customAudio) {
+      customAudio.volume = Math.max(0, Math.min(1, sound.volume));
+      customAudio.currentTime = 0;
+      customAudio.play().catch(() => {});
+    } else {
+      playPreset(sound.preset, sound.volume);
+    }
+  } catch {}
+}
+
+// Триггер звука по входу в сектор «КРИНЖ» (последний), с гистерезисом и режимами повтора
+function handleSound(display) {
+  const n = segments.length || 6;
+  const enterAt = ((n - 1) / n) * 100; // граница последнего сектора
+  const exitAt = enterAt - 4; // гистерезис, чтобы дрожание не спамило
+  const now = Date.now();
+
+  if (!inCringe && display >= enterAt) {
+    inCringe = true;
+    playCringeSound();
+    lastSoundAt = now;
+  } else if (inCringe && display < exitAt) {
+    inCringe = false; // вышли — звук снова «взведён»
+  } else if (inCringe && sound.repeatMode === 'repeat' && now - lastSoundAt >= sound.everySec * 1000) {
+    playCringeSound();
+    lastSoundAt = now;
+  }
+}
+
 // --- Кадровый цикл: плавно двигаем стрелку и обновляем цифры ---
 function frame() {
   display += (target - display) * easing; // пружинное сглаживание (настраивается)
@@ -99,6 +155,8 @@ function frame() {
     spawnParticle();
     lastParticle = Date.now();
   }
+
+  handleSound(display);
 
   requestAnimationFrame(frame);
 }

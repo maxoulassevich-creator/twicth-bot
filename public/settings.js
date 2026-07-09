@@ -1,7 +1,10 @@
 import { Gauge } from './gauge.js';
+import { PRESETS, playPreset } from './sounds.js';
 
 const $ = (id) => document.getElementById(id);
 const gauge = new Gauge($('gauge'));
+
+let customSoundData = ''; // data URL загруженного своего звука
 
 const els = {
   channel: $('channel'),
@@ -19,14 +22,29 @@ const els = {
   pvNeedle: $('pvNeedle'),
   pvTitle: $('pvTitle'),
   preview: document.querySelector('.preview'),
+  soundEnabled: $('soundEnabled'),
+  soundPreset: $('soundPreset'),
+  soundTest: $('soundTest'),
+  customSoundWrap: $('customSoundWrap'),
+  customSoundFile: $('customSoundFile'),
+  soundVolume: $('soundVolume'),
+  soundRepeatMode: $('soundRepeatMode'),
+  repeatEveryWrap: $('repeatEveryWrap'),
+  soundRepeatEverySec: $('soundRepeatEverySec'),
   fsVal: $('fsVal'),
   sensVal: $('sensVal'),
   smoothVal: $('smoothVal'),
   hlVal: $('hlVal'),
   dmpVal: $('dmpVal'),
   capVal: $('capVal'),
+  volVal: $('volVal'),
+  everyVal: $('everyVal'),
   status: $('status'),
 };
+
+// наполняем список звуков
+els.soundPreset.innerHTML =
+  PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('') + '<option value="custom">Свой файл…</option>';
 
 // --- плавность: ползунок 1..10 <-> needleSmoothing 0.20..0.02 ---
 const smoothToNs = (lvl) => +(0.02 + (10 - lvl) * 0.02).toFixed(3);
@@ -187,7 +205,30 @@ function collect() {
     flyingEmojis: els.flyingEmojis.value.split(/\s+/).filter(Boolean),
     segments: segs.map((s) => s.name),
     fills: segs.map((s) => s.fill),
+    soundEnabled: els.soundEnabled.checked,
+    soundPreset: els.soundPreset.value,
+    customSound: els.soundPreset.value === 'custom' ? customSoundData : '',
+    soundVolume: Number(els.soundVolume.value),
+    soundRepeatMode: els.soundRepeatMode.value,
+    soundRepeatEverySec: Number(els.soundRepeatEverySec.value),
   };
+}
+
+function syncSoundUI() {
+  els.customSoundWrap.style.display = els.soundPreset.value === 'custom' ? 'block' : 'none';
+  els.repeatEveryWrap.style.display = els.soundRepeatMode.value === 'repeat' ? 'block' : 'none';
+}
+
+function testSound() {
+  const vol = Number(els.soundVolume.value);
+  if (els.soundPreset.value === 'custom') {
+    if (!customSoundData) return flash('Сначала загрузи свой звук', true);
+    const a = new Audio(customSoundData);
+    a.volume = vol;
+    a.play().catch(() => flash('Браузер заблокировал звук — кликни по странице и попробуй ещё', true));
+  } else {
+    playPreset(els.soundPreset.value, vol);
+  }
 }
 
 // --- предпросмотр ---
@@ -229,6 +270,16 @@ function fill(s) {
   els.shakeOnMax.checked = s.shakeOnMax !== false;
   els.particlesOnMax.checked = s.particlesOnMax !== false;
   els.flyingEmojis.value = (s.flyingEmojis || []).join(' ');
+
+  els.soundEnabled.checked = s.soundEnabled !== false;
+  els.soundPreset.value = s.soundPreset || 'airhorn';
+  customSoundData = s.customSound || '';
+  els.soundVolume.value = s.soundVolume ?? 0.7;
+  els.soundRepeatMode.value = s.soundRepeatMode === 'repeat' ? 'repeat' : 'once';
+  els.soundRepeatEverySec.value = s.soundRepeatEverySec ?? 4;
+  els.volVal.textContent = Math.round((s.soundVolume ?? 0.7) * 100);
+  els.everyVal.textContent = s.soundRepeatEverySec ?? 4;
+  syncSoundUI();
 
   els.segments.innerHTML = '';
   const fills = s.fills || (s.colors || []).map((c) => ({ type: 'solid', color: c }));
@@ -285,6 +336,23 @@ bindRange(els.smooth, els.smoothVal);
 bindRange(els.halfLifeSec, els.hlVal);
 bindRange(els.userDamping, els.dmpVal, (v) => Number(v).toFixed(1));
 bindRange(els.perMessageCap, els.capVal);
+bindRange(els.soundVolume, els.volVal, (v) => Math.round(Number(v) * 100));
+bindRange(els.soundRepeatEverySec, els.everyVal);
+
+els.soundPreset.addEventListener('change', syncSoundUI);
+els.soundRepeatMode.addEventListener('change', syncSoundUI);
+els.soundTest.addEventListener('click', testSound);
+els.customSoundFile.addEventListener('change', () => {
+  const f = els.customSoundFile.files && els.customSoundFile.files[0];
+  if (!f) return;
+  if (f.size > 4_000_000) return flash('Файл великоват (>4 МБ), возьми покороче', true);
+  const reader = new FileReader();
+  reader.onload = () => {
+    customSoundData = reader.result;
+    flash('Звук загружен — нажми «▶ Проверить»');
+  };
+  reader.readAsDataURL(f);
+});
 
 els.title.addEventListener('input', renderPreview);
 els.fontScale.addEventListener('input', renderPreview);

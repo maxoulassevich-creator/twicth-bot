@@ -39,6 +39,12 @@ const buildConfigMsg = () =>
     shakeOnMax: config.shakeOnMax,
     particlesOnMax: config.particlesOnMax,
     flyingEmojis: config.flyingEmojis,
+    soundEnabled: config.soundEnabled,
+    soundPreset: config.soundPreset,
+    customSound: config.customSound,
+    soundVolume: config.soundVolume,
+    soundRepeatMode: config.soundRepeatMode,
+    soundRepeatEverySec: config.soundRepeatEverySec,
   });
 
 function sendJson(res, code, obj) {

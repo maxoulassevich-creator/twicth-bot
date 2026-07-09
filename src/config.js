@@ -15,6 +15,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const cleanChannel = (v) => String(v || '').trim().replace(/^#/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25);
 const isHex = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
 const isDataImage = (v) => typeof v === 'string' && /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/.test(v) && v.length < 6_000_000;
+const isDataAudio = (v) => typeof v === 'string' && /^data:audio\/(mpeg|mp3|wav|x-wav|ogg|webm|aac|mp4);base64,/.test(v) && v.length < 4_000_000;
+const SOUND_PRESETS = ['airhorn', 'vineboom', 'sadtrombone', 'siren', 'buzzer', 'custom'];
 
 const HEAT_BASE = num(process.env.HEAT_PER_EMOTE, 14); // внутренняя база, не редактируется в панели
 const defColors = list(process.env.COLORS, '#22c55e,#84cc16,#eab308,#f97316,#ef4444,#ec1e63');
@@ -36,6 +38,13 @@ export const DEFAULTS = {
   shakeOnMax: true,
   particlesOnMax: true,
   flyingEmojis: ['😂', '💀', '🗿', '🤡', '🔥', '😭', '📉', '🚩'],
+  // звук на «КРИНЖ»
+  soundEnabled: true,
+  soundPreset: 'airhorn',
+  customSound: '',
+  soundVolume: 0.7,
+  soundRepeatMode: 'once', // 'once' — раз при входе (пере-взвод при выходе) | 'repeat' — пока в «КРИНЖ»
+  soundRepeatEverySec: 4,
 };
 
 const colorOf = (fill, i) =>
@@ -65,6 +74,12 @@ export const config = {
   shakeOnMax: DEFAULTS.shakeOnMax,
   particlesOnMax: DEFAULTS.particlesOnMax,
   flyingEmojis: [...DEFAULTS.flyingEmojis],
+  soundEnabled: DEFAULTS.soundEnabled,
+  soundPreset: DEFAULTS.soundPreset,
+  customSound: DEFAULTS.customSound,
+  soundVolume: DEFAULTS.soundVolume,
+  soundRepeatMode: DEFAULTS.soundRepeatMode,
+  soundRepeatEverySec: DEFAULTS.soundRepeatEverySec,
 
   // производное (пересобирается из полей выше)
   scoring: {},
@@ -97,6 +112,12 @@ export function editableSettings() {
     shakeOnMax: config.shakeOnMax,
     particlesOnMax: config.particlesOnMax,
     flyingEmojis: [...config.flyingEmojis],
+    soundEnabled: config.soundEnabled,
+    soundPreset: config.soundPreset,
+    customSound: config.customSound,
+    soundVolume: config.soundVolume,
+    soundRepeatMode: config.soundRepeatMode,
+    soundRepeatEverySec: config.soundRepeatEverySec,
   };
 }
 
@@ -138,6 +159,13 @@ function applyPatch(patch = {}) {
     const em = patch.flyingEmojis.map((e) => String(e ?? '').trim().slice(0, 12)).filter(Boolean).slice(0, 40);
     config.flyingEmojis = em.length ? em : [...DEFAULTS.flyingEmojis];
   }
+
+  if (patch.soundEnabled !== undefined) config.soundEnabled = !!patch.soundEnabled;
+  if (typeof patch.soundPreset === 'string' && SOUND_PRESETS.includes(patch.soundPreset)) config.soundPreset = patch.soundPreset;
+  if (patch.customSound !== undefined) config.customSound = patch.customSound === '' ? '' : isDataAudio(patch.customSound) ? patch.customSound : config.customSound;
+  if (patch.soundVolume !== undefined) config.soundVolume = clamp(num(patch.soundVolume, config.soundVolume), 0, 1);
+  if (patch.soundRepeatMode !== undefined) config.soundRepeatMode = patch.soundRepeatMode === 'repeat' ? 'repeat' : 'once';
+  if (patch.soundRepeatEverySec !== undefined) config.soundRepeatEverySec = clamp(num(patch.soundRepeatEverySec, config.soundRepeatEverySec), 1, 30);
 
   if (Array.isArray(patch.segments) && patch.segments.length >= 2) {
     config.segments = patch.segments.slice(0, 10).map((s, i) => {

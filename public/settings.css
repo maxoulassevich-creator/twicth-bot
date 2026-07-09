@@ -242,6 +242,50 @@ input[type='color'] {
   margin-bottom: 6px;
 }
 
+/* звук */
+.sound .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.sound .check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.sound-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.sound-row select {
+  flex: 1;
+}
+.sound .sub {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.sound .sub span {
+  display: block;
+  margin-bottom: 6px;
+}
+.sound .sub select {
+  width: 100%;
+}
+.sound .field {
+  margin-bottom: 12px;
+}
+.sound input[type='file'] {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .advanced {
   border-top: 1px solid var(--line);
   padding-top: 14px;

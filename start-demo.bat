@@ -1,32 +1,37 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-title Кринжометр — демо
-echo ============================================
-echo   КРИНЖОМЕТР — демо-режим (без стрима)
-echo ============================================
-echo.
+title Krinzhometr demo
 
 where node >nul 2>nul
-if errorlevel 1 (
-  echo [!] Node.js не найден.
-  echo     Установи его с https://nodejs.org  (зелёная кнопка LTS),
-  echo     затем запусти этот файл ещё раз.
-  echo.
-  pause
-  exit /b
-)
+if errorlevel 1 goto no_node
 
-if not exist node_modules (
-  echo Устанавливаю зависимости (только в первый раз, ~30 секунд)...
-  echo.
-  call npm install
-  echo.
-)
+if not exist node_modules goto install
+goto run
 
-echo Кринжометр запущен!
-echo Открой в браузере:  http://localhost:3000
-echo Чтобы остановить — просто закрой это окно.
+:install
+echo Installing dependencies. First run only, please wait...
+echo.
+call npm install
+echo.
+goto run
+
+:run
+echo.
+echo ============================================
+echo   Krinzhometr is running.
+echo   Open in your browser:  http://localhost:3000
+echo   To stop: just close this window.
+echo ============================================
 echo.
 call npm run demo
 pause
+exit /b
+
+:no_node
+echo.
+echo [!] Node.js not found.
+echo     Install it from https://nodejs.org  - green LTS button,
+echo     then run this file again.
+echo.
+pause
+exit /b

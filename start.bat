@@ -1,44 +1,52 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-title Кринжометр
-echo ============================================
-echo   КРИНЖОМЕТР — боевой режим (реальный чат)
-echo ============================================
-echo.
+title Krinzhometr
 
 where node >nul 2>nul
-if errorlevel 1 (
-  echo [!] Node.js не найден.
-  echo     Установи его с https://nodejs.org  (зелёная кнопка LTS),
-  echo     затем запусти этот файл ещё раз.
-  echo.
-  pause
-  exit /b
-)
+if errorlevel 1 goto no_node
 
-if not exist node_modules (
-  echo Устанавливаю зависимости (только в первый раз, ~30 секунд)...
-  echo.
-  call npm install
-  echo.
-)
+if not exist node_modules goto install
+goto check_env
 
-if not exist .env (
-  echo [!] Файл .env не найден — не указан канал Twitch.
-  echo     1) Скопируй файл  .env.example  и назови копию  .env
-  echo     2) Открой .env блокнотом и впиши:  TWITCH_CHANNEL=твой_канал
-  echo.
-  echo     А пока запускаю ДЕМО-режим, чтобы ты увидел колесо...
-  echo.
-  call npm run demo
-  pause
-  exit /b
-)
+:install
+echo Installing dependencies. First run only, please wait...
+echo.
+call npm install
+echo.
+goto check_env
 
-echo Кринжометр запущен!
-echo Открой в браузере:  http://localhost:3000
-echo Чтобы остановить — просто закрой это окно.
+:check_env
+if not exist .env goto no_env
+goto run
+
+:run
+echo.
+echo ============================================
+echo   Krinzhometr is running.
+echo   Open in your browser:  http://localhost:3000
+echo   To stop: just close this window.
+echo ============================================
 echo.
 call npm start
 pause
+exit /b
+
+:no_env
+echo.
+echo [!] File .env not found - Twitch channel is not set.
+echo     1. Copy the file  .env.example  and rename the copy to  .env
+echo     2. Open .env with Notepad and write:  TWITCH_CHANNEL=your_channel
+echo.
+echo     Starting DEMO mode for now so you can see the wheel...
+echo.
+call npm run demo
+pause
+exit /b
+
+:no_node
+echo.
+echo [!] Node.js not found.
+echo     Install it from https://nodejs.org  - green LTS button.
+echo.
+pause
+exit /b

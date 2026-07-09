@@ -77,11 +77,11 @@ export class Gauge {
       svg.appendChild(el('path', { d: annularPath(a0, a1), fill: colors[i % colors.length], class: 'sector' }));
     }
 
-    // разделительные риски
-    for (let i = 0; i <= n; i++) {
+    // разделительные риски — только между секторами (без крайних) и точно по кромкам
+    for (let i = 1; i < n; i++) {
       const a = 180 - i * step;
-      const [x1, y1] = polar(R_IN - 4, a);
-      const [x2, y2] = polar(R_OUT + 8, a);
+      const [x1, y1] = polar(R_IN, a);
+      const [x2, y2] = polar(R_OUT, a);
       svg.appendChild(el('line', { x1, y1, x2, y2, stroke: 'rgba(0,0,0,0.35)', 'stroke-width': 3 }));
     }
 

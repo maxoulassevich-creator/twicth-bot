@@ -9,13 +9,20 @@
 
 export class CringeEngine {
   constructor(config) {
-    this.s = config.scoring;
-    this.segments = config.segments;
+    this.config = config; // держим ссылку и читаем поля на лету (для живого применения настроек)
     this.heat = 0;
     this.peak = 0;
     this.users = new Map(); // userId -> { value, t } — затухающий счётчик активности
     this.emoteWindow = []; // { t, n } за последнюю минуту (для «эмоутов/мин»)
     this.lastTick = Date.now();
+  }
+
+  // читаются на лету — правки из панели применяются без перезапуска
+  get s() {
+    return this.config.scoring;
+  }
+  get segments() {
+    return this.config.segments;
   }
 
   // Множитель для повторной активности зрителя: 1 для «свежего», меньше при спаме.

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      /* тёмный фон только для превью, чтобы был виден белый текст (в OBS фон прозрачный) */
+      body { background: #14161c; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <div class="particles" id="particles"></div>
+      <h1 class="title" id="title">КРИНЖОМЕТР</h1>
+      <div class="gauge-wrap">
+        <div class="gauge" id="gauge"></div>
+        <div class="readout">
+          <div class="level" id="level">—</div>
+          <div class="stats">
+            <span class="stat"><b id="pct">0%</b><small>кринж</small></span>
+            <span class="stat"><b id="epm">0</b><small>эмоутов/мин</small></span>
+            <span class="stat"><b id="peak">0%</b><small>пик</small></span>
+          </div>
+        </div>
+        <div class="krinzh-flash" id="flash">КРИНЖ!!!</div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { Gauge } from './gauge.js';
+
+      const segments = ['База', 'Норм', 'Спорно', 'Испанский стыд', 'Зашквар', 'КРИНЖ'];
+      const colors = ['#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444', '#ec1e63'];
+
+      const p = new URLSearchParams(location.search);
+      const cringe = Number(p.get('cringe') || 0);
+      const epm = Number(p.get('epm') || 0);
+      const maxed = p.get('maxed') === '1';
+      const level = Math.min(segments.length - 1, Math.floor((cringe / 100) * segments.length));
+
+      const gauge = new Gauge(document.getElementById('gauge'));
+      gauge.build({ segments, colors });
+      gauge.update(cringe, level);
+
+      document.getElementById('level').textContent = segments[level];
+      document.getElementById('level').style.color = colors[level];
+      document.getElementById('pct').textContent = Math.round(cringe) + '%';
+      document.getElementById('epm').textContent = epm;
+      document.getElementById('peak').textContent = Math.round(Math.max(cringe, Number(p.get('peak') || cringe))) + '%';
+
+      if (maxed) {
+        // статичный кадр пика: показываем вспышку и частицы без бесконечных анимаций
+        const flash = document.getElementById('flash');
+        flash.style.opacity = 1;
+        flash.style.transform = 'scale(1.05)';
+        const emoji = ['😂', '💀', '🗿', '🤡', '🔥', '😭'];
+        const layer = document.getElementById('particles');
+        for (let i = 0; i < 7; i++) {
+          const s = document.createElement('div');
+          s.className = 'particle';
+          s.textContent = emoji[i % emoji.length];
+          s.style.left = 8 + Math.random() * 84 + '%';
+          s.style.top = 28 + Math.random() * 46 + '%';
+          s.style.fontSize = 22 + Math.random() * 24 + 'px';
+          s.style.opacity = 1;
+          s.style.animation = 'none';
+          layer.appendChild(s);
+        }
+      }
+      // сигнал для скриншотера, что всё отрисовано
+      window.__ready = true;
+    </script>
+  </body>
+</html>

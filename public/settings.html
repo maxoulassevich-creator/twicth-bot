@@ -28,15 +28,37 @@
           </label>
 
           <div class="field">
+            <span class="lbl">Размер шрифта: <b id="fsVal">1.0×</b></span>
+            <input type="range" id="fontScale" min="0.6" max="1.6" step="0.05" />
+            <small>Масштаб всего текста на оверлее.</small>
+          </div>
+
+          <div class="field">
             <span class="lbl">Чувствительность: <b id="sensVal">1.0</b></span>
             <input type="range" id="sensitivity" min="0.2" max="4" step="0.1" />
             <small>Больше — легче добить до «КРИНЖ». Для чата 3–10 человек: 1.0–1.6.</small>
           </div>
 
           <div class="field">
+            <span class="lbl">Плавность стрелки: <b id="smoothVal">8</b>/10</span>
+            <input type="range" id="smooth" min="1" max="10" step="1" />
+            <small>Правее — плавнее и медленнее (естественнее). Левее — резче.</small>
+          </div>
+
+          <div class="field">
             <span class="lbl">Секторы (слева → направо)</span>
             <div id="segments" class="segments"></div>
             <button type="button" id="addSeg" class="btn tiny">＋ добавить сектор</button>
+          </div>
+
+          <div class="field effects">
+            <span class="lbl">Эффекты на «КРИНЖ»</span>
+            <label class="check"><input type="checkbox" id="shakeOnMax" /> Тряска колеса</label>
+            <label class="check"><input type="checkbox" id="particlesOnMax" /> Летящие смайлы</label>
+            <label class="sub">
+              <span>Какие смайлы летят (через пробел)</span>
+              <input type="text" id="flyingEmojis" placeholder="😂 💀 🗿 🔥" />
+            </label>
           </div>
 
           <details class="advanced">

@@ -9,11 +9,17 @@ const elEpm = document.getElementById('epm');
 const elPeak = document.getElementById('peak');
 
 let segments = [];
-let colors = [];
+let sectorColors = [];
 let latest = { cringe: 0, level: 0, emotesPerMin: 0, peak: 0 };
 let target = 0; // куда стремимся (из состояния сервера)
 let display = 0; // что показываем сейчас (плавно догоняет target)
 let built = false;
+
+// настройки внешнего вида/анимации (приходят с сервера)
+let easing = 0.05; // плавность стрелки: меньше = плавнее/медленнее
+let shakeOnMax = true;
+let particlesOnMax = true;
+let flyingEmojis = ['😂', '💀', '🗿', '🤡', '🔥', '😭', '📉', '🚩'];
 
 // --- WebSocket с автопереподключением ---
 function connect() {
@@ -25,9 +31,14 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.type === 'config') {
       segments = m.segments;
-      colors = m.colors;
+      sectorColors = (m.fills || []).map((f, i) => (f.type === 'gradient' ? f.from : f.color) || (m.colors && m.colors[i]) || '#fff');
       elTitle.textContent = m.title || 'КРИНЖОМЕТР';
       document.title = m.title || 'Кринжометр';
+      easing = typeof m.needleSmoothing === 'number' ? m.needleSmoothing : easing;
+      shakeOnMax = m.shakeOnMax !== false;
+      particlesOnMax = m.particlesOnMax !== false;
+      if (Array.isArray(m.flyingEmojis) && m.flyingEmojis.length) flyingEmojis = m.flyingEmojis;
+      stage.style.setProperty('--fs', typeof m.fontScale === 'number' ? m.fontScale : 1);
       gauge.build(m);
       built = true;
     } else if (m.type === 'state') {
@@ -44,12 +55,11 @@ function connect() {
 connect();
 
 // --- Частицы на пике ---
-const PARTICLE_EMOJI = ['😂', '💀', '🗿', '🤡', '🔥', '😭', '📉', '🚩'];
 let lastParticle = 0;
 function spawnParticle() {
   const s = document.createElement('div');
   s.className = 'particle';
-  s.textContent = PARTICLE_EMOJI[(Math.random() * PARTICLE_EMOJI.length) | 0];
+  s.textContent = flyingEmojis[(Math.random() * flyingEmojis.length) | 0];
   s.style.left = 8 + Math.random() * 84 + '%';
   s.style.fontSize = 20 + Math.random() * 26 + 'px';
   s.style.animationDuration = 1.6 + Math.random() * 1.2 + 's';
@@ -64,7 +74,7 @@ function levelOf(c) {
 
 // --- Кадровый цикл: плавно двигаем стрелку и обновляем цифры ---
 function frame() {
-  display += (target - display) * 0.12; // пружинное сглаживание
+  display += (target - display) * easing; // пружинное сглаживание (настраивается)
 
   // лёгкое «дыхание» на холостом ходу, затухает к пику
   const idle = 1 - Math.min(display, 100) / 140;
@@ -76,7 +86,7 @@ function frame() {
 
   if (segments.length) {
     elLevel.textContent = segments[level];
-    elLevel.style.color = colors[level] || '#fff';
+    elLevel.style.color = sectorColors[level] || '#fff';
   }
   elPct.textContent = Math.round(display) + '%';
   elEpm.textContent = latest.emotesPerMin;
@@ -84,7 +94,8 @@ function frame() {
 
   const maxed = display >= 90;
   stage.classList.toggle('maxed', maxed);
-  if (maxed && Date.now() - lastParticle > 110) {
+  stage.classList.toggle('shake', maxed && shakeOnMax);
+  if (maxed && particlesOnMax && Date.now() - lastParticle > 110) {
     spawnParticle();
     lastParticle = Date.now();
   }

@@ -28,7 +28,18 @@ const engine = new CringeEngine(config);
 let twitch = null; // текущий Twitch-клиент (в боевом режиме)
 
 const buildConfigMsg = () =>
-  JSON.stringify({ type: 'config', title: config.title, segments: config.segments, colors: config.colors });
+  JSON.stringify({
+    type: 'config',
+    title: config.title,
+    segments: config.segments,
+    colors: config.colors,
+    fills: config.fills,
+    fontScale: config.fontScale,
+    needleSmoothing: config.needleSmoothing,
+    shakeOnMax: config.shakeOnMax,
+    particlesOnMax: config.particlesOnMax,
+    flyingEmojis: config.flyingEmojis,
+  });
 
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -40,7 +51,7 @@ function readJson(req) {
     let data = '';
     req.on('data', (c) => {
       data += c;
-      if (data.length > 1e6) {
+      if (data.length > 12e6) {
         reject(new Error('payload too large'));
         req.destroy();
       }

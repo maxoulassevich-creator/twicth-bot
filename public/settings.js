@@ -6,55 +6,55 @@ const gauge = new Gauge($('gauge'));
 const els = {
   channel: $('channel'),
   title: $('title'),
+  fontScale: $('fontScale'),
   sensitivity: $('sensitivity'),
+  smooth: $('smooth'),
   halfLifeSec: $('halfLifeSec'),
   userDamping: $('userDamping'),
   perMessageCap: $('perMessageCap'),
+  shakeOnMax: $('shakeOnMax'),
+  particlesOnMax: $('particlesOnMax'),
+  flyingEmojis: $('flyingEmojis'),
   segments: $('segments'),
   pvNeedle: $('pvNeedle'),
   pvTitle: $('pvTitle'),
+  preview: document.querySelector('.preview'),
+  fsVal: $('fsVal'),
   sensVal: $('sensVal'),
+  smoothVal: $('smoothVal'),
   hlVal: $('hlVal'),
   dmpVal: $('dmpVal'),
   capVal: $('capVal'),
   status: $('status'),
 };
 
-// --- сбор настроек из формы ---
-function currentSegments() {
-  return [...els.segments.querySelectorAll('.seg-row')].map((row) => ({
-    name: row.querySelector('input[type=text]').value,
-    color: row.querySelector('input[type=color]').value,
-  }));
-}
+// --- плавность: ползунок 1..10 <-> needleSmoothing 0.20..0.02 ---
+const smoothToNs = (lvl) => +(0.02 + (10 - lvl) * 0.02).toFixed(3);
+const nsToSmooth = (ns) => Math.max(1, Math.min(10, 10 - Math.round((ns - 0.02) / 0.02)));
 
-function collect() {
-  const segs = currentSegments();
-  return {
-    channel: els.channel.value,
-    title: els.title.value,
-    sensitivity: Number(els.sensitivity.value),
-    halfLifeSec: Number(els.halfLifeSec.value),
-    userDamping: Number(els.userDamping.value),
-    perMessageCap: Number(els.perMessageCap.value),
-    segments: segs.map((s) => s.name),
-    colors: segs.map((s) => s.color),
-  };
-}
+const DEFAULT_COLORS = ['#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444', '#ec1e63'];
 
-// --- строки секторов ---
-function addSegRow(name = 'Новый', color = '#888888') {
+// --- одна строка сектора (карточка с выбором заливки) ---
+function makeSegRow(seg, idx) {
+  const fill = normalizeFill(seg.fill, idx);
   const row = document.createElement('div');
   row.className = 'seg-row';
+  row._fill = fill;
 
-  const c = document.createElement('input');
-  c.type = 'color';
-  c.value = /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#888888';
+  const head = document.createElement('div');
+  head.className = 'seg-head';
 
-  const t = document.createElement('input');
-  t.type = 'text';
-  t.maxLength = 24;
-  t.value = name;
+  const type = document.createElement('select');
+  type.className = 'seg-type';
+  type.innerHTML =
+    '<option value="solid">Цвет</option><option value="gradient">Градиент</option><option value="image">Картинка</option>';
+  type.value = fill.type;
+
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.className = 'seg-name';
+  name.maxLength = 24;
+  name.value = seg.name || '';
 
   const del = document.createElement('button');
   del.type = 'button';
@@ -62,31 +62,144 @@ function addSegRow(name = 'Новый', color = '#888888') {
   del.textContent = '✕';
   del.title = 'Удалить сектор';
   del.addEventListener('click', () => {
-    if (els.segments.children.length <= 2) return; // минимум 2 сектора
+    if (els.segments.children.length <= 2) return;
     row.remove();
     renderPreview();
   });
 
-  c.addEventListener('input', renderPreview);
-  t.addEventListener('input', renderPreview);
-  row.append(c, t, del);
+  head.append(type, name, del);
+
+  const fillBox = document.createElement('div');
+  fillBox.className = 'seg-fill';
+
+  row.append(head, fillBox);
+  renderFillControls(row, fillBox);
+
+  type.addEventListener('change', () => {
+    row._fill.type = type.value;
+    renderFillControls(row, fillBox);
+    renderPreview();
+  });
+  name.addEventListener('input', renderPreview);
+
   els.segments.appendChild(row);
+  return row;
 }
 
-function setSegments(names, colors) {
-  els.segments.innerHTML = '';
-  names.forEach((n, i) => addSegRow(n, colors[i] || '#888888'));
+function normalizeFill(f, i) {
+  const c = DEFAULT_COLORS[i % DEFAULT_COLORS.length];
+  if (!f) return { type: 'solid', color: c };
+  if (f.type === 'gradient') return { type: 'gradient', from: f.from || c, to: f.to || '#111111', angle: f.angle ?? 90, color: f.from || c };
+  if (f.type === 'image') return { type: 'image', src: f.src || '', color: f.color || c };
+  return { type: 'solid', color: f.color || c };
 }
 
-// --- живой предпросмотр ---
+// Рисуем поля заливки под тип
+function renderFillControls(row, box) {
+  const f = row._fill;
+  box.innerHTML = '';
+
+  if (f.type === 'gradient') {
+    const from = colorInput(f.from, (v) => (f.from = v));
+    const to = colorInput(f.to, (v) => (f.to = v));
+    const dir = document.createElement('select');
+    dir.className = 'seg-dir';
+    dir.innerHTML =
+      '<option value="90">↓ вниз</option><option value="0">→ вправо</option><option value="45">↘ по диагонали</option><option value="135">↗ по диагонали</option>';
+    dir.value = String(f.angle ?? 90);
+    dir.addEventListener('change', () => {
+      f.angle = Number(dir.value);
+      renderPreview();
+    });
+    box.append(labeled('от', from), labeled('к', to), labeled('направление', dir));
+  } else if (f.type === 'image') {
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.className = 'seg-file';
+    const thumb = document.createElement('div');
+    thumb.className = 'seg-thumb';
+    if (f.src) thumb.style.backgroundImage = `url(${f.src})`;
+    file.addEventListener('change', () => {
+      const fl = file.files && file.files[0];
+      if (!fl) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        f.src = reader.result;
+        thumb.style.backgroundImage = `url(${f.src})`;
+        renderPreview();
+      };
+      reader.readAsDataURL(fl);
+    });
+    box.append(thumb, file);
+  } else {
+    const c = colorInput(f.color, (v) => (f.color = v));
+    box.append(labeled('цвет', c));
+  }
+}
+
+function colorInput(value, onChange) {
+  const c = document.createElement('input');
+  c.type = 'color';
+  c.value = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#888888';
+  c.addEventListener('input', () => {
+    onChange(c.value);
+    renderPreview();
+  });
+  return c;
+}
+
+function labeled(text, input) {
+  const w = document.createElement('label');
+  w.className = 'fill-item';
+  const s = document.createElement('span');
+  s.textContent = text;
+  w.append(s, input);
+  return w;
+}
+
+// --- сбор настроек из формы ---
+function collectSegments() {
+  return [...els.segments.querySelectorAll('.seg-row')].map((row, i) => {
+    const name = row.querySelector('.seg-name').value;
+    const f = row._fill;
+    let fill;
+    if (f.type === 'gradient') fill = { type: 'gradient', from: f.from, to: f.to, angle: Number(f.angle) || 90 };
+    else if (f.type === 'image' && f.src) fill = { type: 'image', src: f.src, color: f.color || DEFAULT_COLORS[i % 6] };
+    else fill = { type: 'solid', color: f.color || DEFAULT_COLORS[i % 6] };
+    return { name, fill };
+  });
+}
+
+function collect() {
+  const segs = collectSegments();
+  return {
+    channel: els.channel.value,
+    title: els.title.value,
+    fontScale: Number(els.fontScale.value),
+    sensitivity: Number(els.sensitivity.value),
+    needleSmoothing: smoothToNs(Number(els.smooth.value)),
+    halfLifeSec: Number(els.halfLifeSec.value),
+    userDamping: Number(els.userDamping.value),
+    perMessageCap: Number(els.perMessageCap.value),
+    shakeOnMax: els.shakeOnMax.checked,
+    particlesOnMax: els.particlesOnMax.checked,
+    flyingEmojis: els.flyingEmojis.value.split(/\s+/).filter(Boolean),
+    segments: segs.map((s) => s.name),
+    fills: segs.map((s) => s.fill),
+  };
+}
+
+// --- предпросмотр ---
 function levelOf(cringe, n) {
   return Math.min(n - 1, Math.floor((cringe / 100) * n));
 }
 
 function renderPreview() {
-  const segs = currentSegments();
+  const segs = collectSegments();
   els.pvTitle.textContent = els.title.value || 'КРИНЖОМЕТР';
-  gauge.build({ segments: segs.map((s) => s.name || '•'), colors: segs.map((s) => s.color) });
+  els.preview.style.setProperty('--fs', els.fontScale.value || 1);
+  gauge.build({ segments: segs.map((s) => s.name || '•'), fills: segs.map((s) => s.fill) });
   updateNeedle();
 }
 
@@ -107,12 +220,23 @@ function bindRange(el, out, fmt = (v) => v) {
 function fill(s) {
   els.channel.value = s.channel || '';
   els.title.value = s.title || '';
+  els.fontScale.value = s.fontScale ?? 1;
   els.sensitivity.value = s.sensitivity;
+  els.smooth.value = nsToSmooth(s.needleSmoothing ?? 0.05);
   els.halfLifeSec.value = s.halfLifeSec;
   els.userDamping.value = s.userDamping;
   els.perMessageCap.value = s.perMessageCap;
-  setSegments(s.segments, s.colors);
+  els.shakeOnMax.checked = s.shakeOnMax !== false;
+  els.particlesOnMax.checked = s.particlesOnMax !== false;
+  els.flyingEmojis.value = (s.flyingEmojis || []).join(' ');
+
+  els.segments.innerHTML = '';
+  const fills = s.fills || (s.colors || []).map((c) => ({ type: 'solid', color: c }));
+  s.segments.forEach((name, i) => makeSegRow({ name, fill: fills[i] }, i));
+
+  els.fsVal.textContent = Number(s.fontScale ?? 1).toFixed(2) + '×';
   els.sensVal.textContent = Number(s.sensitivity).toFixed(1);
+  els.smoothVal.textContent = els.smooth.value;
   els.hlVal.textContent = s.halfLifeSec;
   els.dmpVal.textContent = Number(s.userDamping).toFixed(1);
   els.capVal.textContent = s.perMessageCap;
@@ -155,15 +279,18 @@ async function save(payload, okMsg) {
 }
 
 // --- обвязка ---
+bindRange(els.fontScale, els.fsVal, (v) => Number(v).toFixed(2) + '×');
 bindRange(els.sensitivity, els.sensVal, (v) => Number(v).toFixed(1));
+bindRange(els.smooth, els.smoothVal);
 bindRange(els.halfLifeSec, els.hlVal);
 bindRange(els.userDamping, els.dmpVal, (v) => Number(v).toFixed(1));
 bindRange(els.perMessageCap, els.capVal);
 
 els.title.addEventListener('input', renderPreview);
+els.fontScale.addEventListener('input', renderPreview);
 els.pvNeedle.addEventListener('input', updateNeedle);
 $('addSeg').addEventListener('click', () => {
-  addSegRow();
+  makeSegRow({ name: 'Новый', fill: { type: 'solid', color: '#888888' } }, els.segments.children.length);
   renderPreview();
 });
 $('save').addEventListener('click', () => save(collect(), 'Сохранено ✓'));

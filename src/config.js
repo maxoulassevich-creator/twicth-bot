@@ -14,8 +14,10 @@ const list = (v, d) => (v ? String(v) : d).split(',').map((s) => s.trim()).filte
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const cleanChannel = (v) => String(v || '').trim().replace(/^#/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25);
 const isHex = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
+const isDataImage = (v) => typeof v === 'string' && /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/.test(v) && v.length < 6_000_000;
 
 const HEAT_BASE = num(process.env.HEAT_PER_EMOTE, 14); // внутренняя база, не редактируется в панели
+const defColors = list(process.env.COLORS, '#22c55e,#84cc16,#eab308,#f97316,#ef4444,#ec1e63');
 
 // Настройки по умолчанию (можно переопределить в .env)
 export const DEFAULTS = {
@@ -23,11 +25,21 @@ export const DEFAULTS = {
   channel: cleanChannel(process.env.TWITCH_CHANNEL),
   sensitivity: num(process.env.SENSITIVITY, 1),
   segments: list(process.env.SEGMENTS, 'База,Норм,Спорно,Испанский стыд,Зашквар,КРИНЖ'),
-  colors: list(process.env.COLORS, '#22c55e,#84cc16,#eab308,#f97316,#ef4444,#ec1e63'),
+  colors: defColors,
+  fills: defColors.map((c) => ({ type: 'solid', color: c })),
   halfLifeSec: num(process.env.HALF_LIFE_SEC, 5),
   userDamping: num(process.env.USER_DAMPING, 0.4),
   perMessageCap: num(process.env.PER_MESSAGE_CAP, 40),
+  // внешний вид / анимация
+  fontScale: num(process.env.FONT_SCALE, 1),
+  needleSmoothing: num(process.env.NEEDLE_SMOOTHING, 0.05), // меньше = плавнее/медленнее
+  shakeOnMax: true,
+  particlesOnMax: true,
+  flyingEmojis: ['😂', '💀', '🗿', '🤡', '🔥', '😭', '📉', '🚩'],
 };
+
+const colorOf = (fill, i) =>
+  fill && fill.type === 'gradient' ? fill.from : (fill && fill.color) || defColors[i % defColors.length];
 
 // Живой объект конфига. Движок держит ссылку на него и читает поля на лету.
 export const config = {
@@ -43,10 +55,16 @@ export const config = {
   channel: DEFAULTS.channel,
   sensitivity: DEFAULTS.sensitivity,
   segments: [...DEFAULTS.segments],
+  fills: DEFAULTS.fills.map((f) => ({ ...f })),
   colors: [...DEFAULTS.colors],
   halfLifeSec: DEFAULTS.halfLifeSec,
   userDamping: DEFAULTS.userDamping,
   perMessageCap: DEFAULTS.perMessageCap,
+  fontScale: DEFAULTS.fontScale,
+  needleSmoothing: DEFAULTS.needleSmoothing,
+  shakeOnMax: DEFAULTS.shakeOnMax,
+  particlesOnMax: DEFAULTS.particlesOnMax,
+  flyingEmojis: [...DEFAULTS.flyingEmojis],
 
   // производное (пересобирается из полей выше)
   scoring: {},
@@ -69,11 +87,38 @@ export function editableSettings() {
     channel: config.channel,
     sensitivity: config.sensitivity,
     segments: [...config.segments],
+    fills: config.fills.map((f) => ({ ...f })),
     colors: [...config.colors],
     halfLifeSec: config.halfLifeSec,
     userDamping: config.userDamping,
     perMessageCap: config.perMessageCap,
+    fontScale: config.fontScale,
+    needleSmoothing: config.needleSmoothing,
+    shakeOnMax: config.shakeOnMax,
+    particlesOnMax: config.particlesOnMax,
+    flyingEmojis: [...config.flyingEmojis],
   };
+}
+
+function sanitizeFill(f, i) {
+  const type = f && f.type;
+  if (type === 'gradient') {
+    return {
+      type: 'gradient',
+      from: isHex(f.from) ? f.from.toLowerCase() : defColors[i % defColors.length],
+      to: isHex(f.to) ? f.to.toLowerCase() : '#111111',
+      angle: clamp(num(f.angle, 90), 0, 360),
+      color: isHex(f.from) ? f.from.toLowerCase() : defColors[i % defColors.length],
+    };
+  }
+  if (type === 'image' && isDataImage(f.src)) {
+    return {
+      type: 'image',
+      src: f.src,
+      color: isHex(f.color) ? f.color.toLowerCase() : defColors[i % defColors.length],
+    };
+  }
+  return { type: 'solid', color: isHex(f && f.color) ? f.color.toLowerCase() : defColors[i % defColors.length] };
 }
 
 // Применяем patch к живому конфигу (с валидацией). Массивы заменяем целиком.
@@ -84,6 +129,15 @@ function applyPatch(patch = {}) {
   if (patch.halfLifeSec !== undefined) config.halfLifeSec = clamp(num(patch.halfLifeSec, config.halfLifeSec), 1, 30);
   if (patch.userDamping !== undefined) config.userDamping = clamp(num(patch.userDamping, config.userDamping), 0, 2);
   if (patch.perMessageCap !== undefined) config.perMessageCap = clamp(num(patch.perMessageCap, config.perMessageCap), 5, 100);
+  if (patch.fontScale !== undefined) config.fontScale = clamp(num(patch.fontScale, config.fontScale), 0.5, 2);
+  if (patch.needleSmoothing !== undefined) config.needleSmoothing = clamp(num(patch.needleSmoothing, config.needleSmoothing), 0.02, 0.3);
+  if (patch.shakeOnMax !== undefined) config.shakeOnMax = !!patch.shakeOnMax;
+  if (patch.particlesOnMax !== undefined) config.particlesOnMax = !!patch.particlesOnMax;
+
+  if (Array.isArray(patch.flyingEmojis)) {
+    const em = patch.flyingEmojis.map((e) => String(e ?? '').trim().slice(0, 12)).filter(Boolean).slice(0, 40);
+    config.flyingEmojis = em.length ? em : [...DEFAULTS.flyingEmojis];
+  }
 
   if (Array.isArray(patch.segments) && patch.segments.length >= 2) {
     config.segments = patch.segments.slice(0, 10).map((s, i) => {
@@ -91,9 +145,17 @@ function applyPatch(patch = {}) {
       return name || DEFAULTS.segments[i] || '•';
     });
   }
-  if (Array.isArray(patch.colors) && patch.colors.length >= 2) {
-    config.colors = patch.colors.slice(0, 10).map((c, i) => (isHex(c) ? c.toLowerCase() : DEFAULTS.colors[i % DEFAULTS.colors.length]));
+
+  if (Array.isArray(patch.fills) && patch.fills.length >= 2) {
+    config.fills = patch.fills.slice(0, 10).map((f, i) => sanitizeFill(f, i));
+  } else if (Array.isArray(patch.colors) && patch.colors.length >= 2) {
+    // обратная совместимость: пришли только цвета -> сплошная заливка
+    config.fills = patch.colors.slice(0, 10).map((c, i) => sanitizeFill({ type: 'solid', color: c }, i));
   }
+
+  // держим colors в синхроне с fills (для .env-совместимости и подсветки)
+  config.colors = config.fills.map((f, i) => colorOf(f, i));
+
   rebuildScoring();
 }
 
@@ -110,7 +172,12 @@ export function updateSettings(patch) {
 
 // Сброс к значениям по умолчанию (и сохранение).
 export function resetSettings() {
-  return updateSettings({ ...DEFAULTS, segments: [...DEFAULTS.segments], colors: [...DEFAULTS.colors] });
+  return updateSettings({
+    ...DEFAULTS,
+    segments: [...DEFAULTS.segments],
+    fills: DEFAULTS.fills.map((f) => ({ ...f })),
+    flyingEmojis: [...DEFAULTS.flyingEmojis],
+  });
 }
 
 // Загрузка сохранённых настроек при старте (config.json важнее .env-дефолтов).

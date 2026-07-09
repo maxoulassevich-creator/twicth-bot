@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Настройки · Кринжометр</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <h1>⚙️ Настройки кринжометра</h1>
+        <a class="open-overlay" href="/" target="_blank">Открыть оверлей ↗</a>
+      </header>
+
+      <div class="layout">
+        <!-- ЛЕВО: форма -->
+        <section class="card form">
+          <label class="field">
+            <span class="lbl">Канал Twitch</span>
+            <input type="text" id="channel" placeholder="напр. xqc" autocomplete="off" />
+            <small>Просто ник канала, без # и ссылки. Применяется в боевом режиме.</small>
+          </label>
+
+          <div class="field">
+            <label class="check"><input type="checkbox" id="thirdPartyEmotes" /> Учитывать эмоуты 7TV / BTTV / FFZ</label>
+            <small>Кастомные смайлы из чата (KEKW, catJAM, Pog…). Подгружаются с серверов 7TV/BTTV/FFZ по нику канала.</small>
+          </div>
+
+          <label class="field">
+            <span class="lbl">Заголовок над колесом</span>
+            <input type="text" id="title" maxlength="40" />
+          </label>
+
+          <div class="field">
+            <span class="lbl">Размер шрифта: <b id="fsVal">1.0×</b></span>
+            <input type="range" id="fontScale" min="0.6" max="1.6" step="0.05" />
+            <small>Масштаб всего текста на оверлее.</small>
+          </div>
+
+          <div class="field">
+            <span class="lbl">Чувствительность: <b id="sensVal">1.0</b></span>
+            <input type="range" id="sensitivity" min="0.2" max="4" step="0.1" />
+            <small>Больше — легче добить до «КРИНЖ». Для чата 3–10 человек: 1.0–1.6.</small>
+          </div>
+
+          <div class="field">
+            <span class="lbl">Плавность стрелки: <b id="smoothVal">8</b>/10</span>
+            <input type="range" id="smooth" min="1" max="10" step="1" />
+            <small>Правее — плавнее и медленнее (естественнее). Левее — резче.</small>
+          </div>
+
+          <div class="field">
+            <span class="lbl">Секторы (слева → направо)</span>
+            <div id="segments" class="segments"></div>
+            <button type="button" id="addSeg" class="btn tiny">＋ добавить сектор</button>
+          </div>
+
+          <div class="field effects">
+            <span class="lbl">Эффекты на «КРИНЖ»</span>
+            <label class="check"><input type="checkbox" id="shakeOnMax" /> Тряска колеса</label>
+            <label class="check"><input type="checkbox" id="particlesOnMax" /> Летящие смайлы</label>
+            <label class="sub">
+              <span>Какие смайлы летят (через пробел)</span>
+              <input type="text" id="flyingEmojis" placeholder="😂 💀 🗿 🔥" />
+            </label>
+          </div>
+
+          <div class="field sound">
+            <span class="lbl">Звук на «КРИНЖ»</span>
+            <label class="check"><input type="checkbox" id="soundEnabled" /> Включить звук</label>
+
+            <div class="sound-row">
+              <select id="soundPreset"></select>
+              <button type="button" id="soundTest" class="btn tiny">▶ Проверить</button>
+            </div>
+
+            <label class="sub" id="customSoundWrap">
+              <span>Свой звук (mp3 / ogg / wav, до ~4 МБ)</span>
+              <input type="file" id="customSoundFile" accept="audio/*" />
+            </label>
+
+            <div class="field vol">
+              <span class="lbl">Громкость: <b id="volVal">70</b>%</span>
+              <input type="range" id="soundVolume" min="0" max="1" step="0.05" />
+            </div>
+
+            <label class="sub">
+              <span>Повтор звука</span>
+              <select id="soundRepeatMode">
+                <option value="once">Один раз (снова — после выхода из «КРИНЖ»)</option>
+                <option value="repeat">Повторять, пока стрелка в «КРИНЖ»</option>
+              </select>
+            </label>
+
+            <div class="field every" id="repeatEveryWrap">
+              <span class="lbl">Повторять каждые: <b id="everyVal">4</b> с</span>
+              <input type="range" id="soundRepeatEverySec" min="1" max="15" step="1" />
+            </div>
+          </div>
+
+          <details class="advanced">
+            <summary>Дополнительно</summary>
+            <div class="field">
+              <span class="lbl">Остывание (полураспад): <b id="hlVal">5</b> с</span>
+              <input type="range" id="halfLifeSec" min="1" max="30" step="1" />
+              <small>За сколько секунд тишины кринж падает вдвое.</small>
+            </div>
+            <div class="field">
+              <span class="lbl">Подавление спама одного зрителя: <b id="dmpVal">0.4</b></span>
+              <input type="range" id="userDamping" min="0" max="2" step="0.1" />
+              <small>0 — не душить совсем.</small>
+            </div>
+            <div class="field">
+              <span class="lbl">Максимум с одного сообщения: <b id="capVal">40</b></span>
+              <input type="range" id="perMessageCap" min="5" max="100" step="1" />
+            </div>
+          </details>
+        </section>
+
+        <!-- ПРАВО: живой предпросмотр -->
+        <aside class="card preview">
+          <div class="pv-title" id="pvTitle">КРИНЖОМЕТР</div>
+          <div class="gauge" id="gauge"></div>
+          <label class="pv-needle">
+            <span>Проверить положение стрелки</span>
+            <input type="range" id="pvNeedle" min="0" max="100" value="35" />
+          </label>
+          <p class="hint">В OBS фон прозрачный — здесь тёмный только для наглядности.</p>
+        </aside>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="save" class="btn primary">Сохранить</button>
+        <button type="button" id="reset" class="btn">Сбросить к стандартным</button>
+        <span id="status" class="status"></span>
+      </div>
+    </div>
+
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-import { config } from './config.js';
+import { config, editableSettings, updateSettings, resetSettings, DEFAULTS } from './config.js';
 import { CringeEngine } from './scoring.js';
 import { startTwitch } from './twitch.js';
 import { startDemo } from './demo.js';
@@ -25,59 +25,136 @@ const MIME = {
 const log = (m) => console.log(`[кринжометр] ${m}`);
 const engine = new CringeEngine(config);
 
-// --- Статика: раздаём оверлей из public/ ---
-const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+let twitch = null; // текущий Twitch-клиент (в боевом режиме)
+
+const buildConfigMsg = () =>
+  JSON.stringify({
+    type: 'config',
+    title: config.title,
+    segments: config.segments,
+    colors: config.colors,
+    fills: config.fills,
+    fontScale: config.fontScale,
+    needleSmoothing: config.needleSmoothing,
+    shakeOnMax: config.shakeOnMax,
+    particlesOnMax: config.particlesOnMax,
+    flyingEmojis: config.flyingEmojis,
+    soundEnabled: config.soundEnabled,
+    soundPreset: config.soundPreset,
+    customSound: config.customSound,
+    soundVolume: config.soundVolume,
+    soundRepeatMode: config.soundRepeatMode,
+    soundRepeatEverySec: config.soundRepeatEverySec,
+  });
+
+function sendJson(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => {
+      data += c;
+      if (data.length > 12e6) {
+        reject(new Error('payload too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function connectTwitch() {
+  if (config.demo) return;
+  if (twitch) {
+    try {
+      twitch.disconnect();
+    } catch {}
+    twitch = null;
+  }
+  if (config.channel) {
+    twitch = startTwitch(config, engine, log);
+  } else {
+    log(`⚠ канал не задан — открой панель настроек: http://localhost:${config.port}/settings`);
+  }
+}
+
+// --- HTTP: статика + API ---
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const pathname = url.pathname;
+
+  // API настроек
+  if (pathname === '/api/config') {
+    if (req.method === 'GET') return sendJson(res, 200, { settings: editableSettings(), defaults: DEFAULTS });
+    if (req.method === 'POST') {
+      try {
+        const body = await readJson(req);
+        const oldChannel = config.channel;
+        const settings = body && body.__reset ? resetSettings() : updateSettings(body);
+        broadcast(buildConfigMsg()); // живое обновление оверлея и превью
+        if (!config.demo && config.channel !== oldChannel) connectTwitch();
+        return sendJson(res, 200, { ok: true, settings });
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: e.message });
+      }
+    }
+    res.writeHead(405);
+    return res.end('Method not allowed');
+  }
+
+  // статические файлы
+  let urlPath = decodeURIComponent(pathname);
   if (urlPath === '/') urlPath = '/index.html';
+  if (urlPath === '/settings') urlPath = '/settings.html';
   const safe = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safe);
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);
-    res.end('Forbidden');
-    return;
+    return res.end('Forbidden');
   }
   fs.readFile(filePath, (err, data) => {
     if (err) {
       res.writeHead(404);
-      res.end('Not found');
-      return;
+      return res.end('Not found');
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
     res.end(data);
   });
 });
 
-// --- WebSocket: пушим состояние в оверлей ---
+// --- WebSocket: пушим состояние и конфиг в оверлей/панель ---
 const wss = new WebSocketServer({ server });
-const configMsg = JSON.stringify({
-  type: 'config',
-  title: config.title,
-  segments: config.segments,
-  colors: config.colors,
-});
-
-wss.on('connection', (ws) => {
-  ws.send(configMsg);
-  ws.send(JSON.stringify(engine.getState()));
-});
 
 function broadcast(obj) {
-  const msg = JSON.stringify(obj);
+  const msg = typeof obj === 'string' ? obj : JSON.stringify(obj);
   for (const ws of wss.clients) if (ws.readyState === 1) ws.send(msg);
 }
+
+wss.on('connection', (ws) => {
+  ws.send(buildConfigMsg());
+  ws.send(JSON.stringify(engine.getState()));
+});
 
 setInterval(() => engine.tick(), config.tickMs);
 setInterval(() => broadcast(engine.getState()), config.broadcastMs);
 
 server.listen(config.port, () => {
-  log(`оверлей запущен: http://localhost:${config.port}`);
-  log('добавь этот адрес как Browser Source в OBS (фон прозрачный)');
+  log(`оверлей:   http://localhost:${config.port}`);
+  log(`настройки: http://localhost:${config.port}/settings`);
 
   if (config.demo) {
     startDemo(engine, log);
-  } else if (config.channel) {
-    startTwitch(config, engine, log);
   } else {
-    log('⚠ канал не задан. Пропиши TWITCH_CHANNEL в .env — или запусти демо: npm run demo');
+    connectTwitch();
   }
 });

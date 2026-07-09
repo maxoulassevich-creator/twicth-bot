@@ -4,7 +4,7 @@ const CX = 300;
 const CY = 300;
 const R_IN = 150; // внутренний радиус цветных секторов
 const R_OUT = 250; // внешний радиус
-const R_LABEL = 202; // радиус подписей
+const R_LABEL = 210; // радиус подписей
 const NEEDLE_LEN = 232;
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -85,18 +85,32 @@ export class Gauge {
       svg.appendChild(el('line', { x1, y1, x2, y2, stroke: 'rgba(0,0,0,0.35)', 'stroke-width': 3 }));
     }
 
-    // подписи секторов
+    // подписи секторов — гнутся по дуге своего сектора, поэтому не слипаются
+    const labelDefs = el('defs');
     for (let i = 0; i < n; i++) {
-      const [x, y] = polar(R_LABEL, 180 - (i + 0.5) * step);
-      const t = el('text', {
-        x,
-        y,
-        class: 'sector-label',
-        'text-anchor': 'middle',
-        'dominant-baseline': 'middle',
+      const a0 = 180 - i * step;
+      const a1 = 180 - (i + 1) * step;
+      const [x0, y0] = polar(R_LABEL, a0);
+      const [x1, y1] = polar(R_LABEL, a1);
+      // дуга слева→направо по верхней стороне: текст читается ровно
+      const p = el('path', {
+        id: `lp${i}`,
+        fill: 'none',
+        d: `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R_LABEL} ${R_LABEL} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`,
       });
-      t.textContent = segments[i];
+      labelDefs.appendChild(p);
+    }
+    svg.appendChild(labelDefs);
+    const labelNodes = [];
+    for (let i = 0; i < n; i++) {
+      const t = el('text', { class: 'sector-label', 'dominant-baseline': 'middle' });
+      const tp = el('textPath', { startOffset: '50%', 'text-anchor': 'middle' });
+      tp.setAttribute('href', `#lp${i}`);
+      tp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', `#lp${i}`);
+      tp.textContent = segments[i];
+      t.appendChild(tp);
       svg.appendChild(t);
+      labelNodes.push({ t, tp });
     }
 
     // стрелка (смотрит вверх при повороте 0)
@@ -117,6 +131,16 @@ export class Gauge {
     svg.appendChild(el('circle', { cx: CX, cy: CY, r: 6, fill: '#334155' }));
 
     this.root.appendChild(svg);
+
+    // Авто-подгонка: если подпись длиннее дуги сектора — сжимаем её по ширине
+    const avail = R_LABEL * (Math.PI / n) * 0.92; // длина дуги сектора минус поля
+    for (const { t, tp } of labelNodes) {
+      const len = t.getComputedTextLength();
+      if (len > avail) {
+        tp.setAttribute('textLength', avail.toFixed(1));
+        tp.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+    }
   }
 
   // cringe: 0..100, level: индекс текущего сектора

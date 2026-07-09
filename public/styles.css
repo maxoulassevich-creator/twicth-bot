@@ -63,7 +63,7 @@ body {
 
 .sector-label {
   fill: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   paint-order: stroke;
   stroke: rgba(0, 0, 0, 0.6);

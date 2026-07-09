@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Кринжометр</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <div class="particles" id="particles"></div>
+
+      <h1 class="title" id="title">КРИНЖОМЕТР</h1>
+
+      <div class="gauge-wrap">
+        <div class="gauge" id="gauge"></div>
+
+        <div class="readout">
+          <div class="level" id="level">—</div>
+          <div class="stats">
+            <span class="stat"><b id="pct">0%</b><small>кринж</small></span>
+            <span class="stat"><b id="epm">0</b><small>эмоутов/мин</small></span>
+            <span class="stat"><b id="peak">0%</b><small>пик</small></span>
+          </div>
+        </div>
+
+        <div class="krinzh-flash" id="flash">КРИНЖ!!!</div>
+      </div>
+
+      <div class="offline" id="offline">нет связи с сервером…</div>
+    </div>
+
+    <script type="module" src="overlay.js"></script>
+  </body>
+</html>

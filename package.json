@@ -1,0 +1,18 @@
+{
+  "name": "twicth-bot",
+  "version": "0.1.0",
+  "description": "Кринжометр — анимированное полуколесо для OBS, реагирующее на эмоуты в чате Twitch",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "demo": "node src/server.js --demo"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "tmi.js": "^1.8.5",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

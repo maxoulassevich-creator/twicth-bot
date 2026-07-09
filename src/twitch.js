@@ -1,4 +1,5 @@
 import tmi from 'tmi.js';
+import { EmoteIndex } from './emotes.js';
 
 // Считаем Юникод-эмодзи (😂 💀 🔥 …). Extended_Pictographic ловит почти все
 // «картиночные» символы; модификаторы тона кожи / VS16 не считаем отдельно.
@@ -18,6 +19,20 @@ function countTwitchEmotes(emotes) {
   return total;
 }
 
+// Вырезаем из текста диапазоны нативных эмоутов (по код-поинтам),
+// чтобы их имена не посчитались повторно как сторонние.
+function stripEmoteRanges(message, emotes) {
+  if (!emotes) return message;
+  const chars = Array.from(message);
+  for (const id in emotes) {
+    for (const range of emotes[id]) {
+      const [s, e] = range.split('-').map(Number);
+      for (let i = s; i <= e && i < chars.length; i++) chars[i] = ' ';
+    }
+  }
+  return chars.join('');
+}
+
 // Подключаемся к чату АНОНИМНО — для чтения эмоутов токен не нужен.
 export function startTwitch(config, engine, onStatus) {
   const client = new tmi.Client({
@@ -26,9 +41,35 @@ export function startTwitch(config, engine, onStatus) {
     channels: [config.channel],
   });
 
+  // Индекс сторонних эмоутов 7TV/BTTV/FFZ
+  const emotes = new EmoteIndex(onStatus);
+  emotes
+    .loadGlobal()
+    .then(() => onStatus?.(`глобальные сторонние эмоуты: ${emotes.size()}`))
+    .catch(() => {});
+
+  let channelLoaded = false;
+  const ensureChannelEmotes = (roomId) => {
+    if (channelLoaded || !roomId) return;
+    channelLoaded = true;
+    emotes
+      .loadChannel(roomId)
+      .then(() => onStatus?.(`сторонние эмоуты 7TV/BTTV/FFZ загружены: ${emotes.size()}`))
+      .catch(() => {});
+  };
+
+  client.on('roomstate', (channel, state) => ensureChannelEmotes(state['room-id']));
+
   client.on('message', (channel, tags, message, self) => {
     if (self) return;
-    const total = countTwitchEmotes(tags.emotes) + countEmoji(message);
+    ensureChannelEmotes(tags['room-id']);
+
+    const native = countTwitchEmotes(tags.emotes);
+    const cleaned = stripEmoteRanges(message, tags.emotes);
+    const emoji = countEmoji(cleaned);
+    const third = config.thirdPartyEmotes ? emotes.countInMessage(cleaned) : 0;
+
+    const total = native + emoji + third;
     if (total > 0) engine.addEmotes(tags['user-id'] || tags.username, total);
   });
 
@@ -36,5 +77,17 @@ export function startTwitch(config, engine, onStatus) {
   client.on('disconnected', (reason) => onStatus?.(`отключено (${reason || 'reconnect'})`));
 
   client.connect().catch((err) => onStatus?.(`ошибка подключения: ${err}`));
-  return client;
+
+  // Периодическое обновление списков эмоутов (раз в 20 минут)
+  const refreshTimer = setInterval(() => {
+    if (channelLoaded) emotes.refresh().catch(() => {});
+  }, 20 * 60 * 1000);
+
+  const disconnect = () => {
+    clearInterval(refreshTimer);
+    try {
+      client.disconnect();
+    } catch {}
+  };
+  return { client, disconnect };
 }

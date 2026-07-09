@@ -19,6 +19,7 @@ const els = {
   particlesOnMax: $('particlesOnMax'),
   flyingEmojis: $('flyingEmojis'),
   segments: $('segments'),
+  thirdPartyEmotes: $('thirdPartyEmotes'),
   pvNeedle: $('pvNeedle'),
   pvTitle: $('pvTitle'),
   preview: document.querySelector('.preview'),
@@ -211,6 +212,7 @@ function collect() {
     soundVolume: Number(els.soundVolume.value),
     soundRepeatMode: els.soundRepeatMode.value,
     soundRepeatEverySec: Number(els.soundRepeatEverySec.value),
+    thirdPartyEmotes: els.thirdPartyEmotes.checked,
   };
 }
 
@@ -271,6 +273,7 @@ function fill(s) {
   els.particlesOnMax.checked = s.particlesOnMax !== false;
   els.flyingEmojis.value = (s.flyingEmojis || []).join(' ');
 
+  els.thirdPartyEmotes.checked = s.thirdPartyEmotes !== false;
   els.soundEnabled.checked = s.soundEnabled !== false;
   els.soundPreset.value = s.soundPreset || 'airhorn';
   customSoundData = s.customSound || '';

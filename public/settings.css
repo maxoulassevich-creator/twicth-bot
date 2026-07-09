@@ -217,6 +217,20 @@ input[type='color'] {
   max-width: 180px;
 }
 
+/* чекбоксы */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
 /* эффекты */
 .effects .check {
   display: flex;

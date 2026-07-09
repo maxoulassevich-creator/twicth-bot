@@ -45,6 +45,8 @@ export const DEFAULTS = {
   soundVolume: 0.7,
   soundRepeatMode: 'once', // 'once' — раз при входе (пере-взвод при выходе) | 'repeat' — пока в «КРИНЖ»
   soundRepeatEverySec: 4,
+  // учитывать кастомные эмоуты 7TV / BTTV / FFZ
+  thirdPartyEmotes: true,
 };
 
 const colorOf = (fill, i) =>
@@ -80,6 +82,7 @@ export const config = {
   soundVolume: DEFAULTS.soundVolume,
   soundRepeatMode: DEFAULTS.soundRepeatMode,
   soundRepeatEverySec: DEFAULTS.soundRepeatEverySec,
+  thirdPartyEmotes: DEFAULTS.thirdPartyEmotes,
 
   // производное (пересобирается из полей выше)
   scoring: {},
@@ -118,6 +121,7 @@ export function editableSettings() {
     soundVolume: config.soundVolume,
     soundRepeatMode: config.soundRepeatMode,
     soundRepeatEverySec: config.soundRepeatEverySec,
+    thirdPartyEmotes: config.thirdPartyEmotes,
   };
 }
 
@@ -166,6 +170,7 @@ function applyPatch(patch = {}) {
   if (patch.soundVolume !== undefined) config.soundVolume = clamp(num(patch.soundVolume, config.soundVolume), 0, 1);
   if (patch.soundRepeatMode !== undefined) config.soundRepeatMode = patch.soundRepeatMode === 'repeat' ? 'repeat' : 'once';
   if (patch.soundRepeatEverySec !== undefined) config.soundRepeatEverySec = clamp(num(patch.soundRepeatEverySec, config.soundRepeatEverySec), 1, 30);
+  if (patch.thirdPartyEmotes !== undefined) config.thirdPartyEmotes = !!patch.thirdPartyEmotes;
 
   if (Array.isArray(patch.segments) && patch.segments.length >= 2) {
     config.segments = patch.segments.slice(0, 10).map((s, i) => {
